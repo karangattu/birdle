@@ -1,6 +1,10 @@
-import { BIRDS } from './birds.js';
+import { BIRDS, BIRDS_BY_ID } from './birds.js';
 import { initializeFieldGuide } from './field-guide.js';
-import { showTakeoff } from './bird-motion.js';
+import {
+  CAUGHT_DURATION_MS,
+  TAKEOFF_DURATION_MS,
+  showTakeoff,
+} from './bird-motion.js';
 import {
   LEADERBOARD_LIMIT,
   MAX_LEADERBOARD_NAME_LENGTH,
@@ -31,8 +35,6 @@ import { requestWakeLock, releaseWakeLock } from './wake-lock-utils.js';
 import { shouldUseSunlightMode } from './sunlight-utils.js';
 import {
   AUDIO_STATUS,
-  BIRD_CALL_VOLUME,
-  BOOSTED_BIRD_CALL_VOLUME,
   audioStatusMessage,
   getMediaAudioStatus,
   getBirdCallVolume,
@@ -1060,9 +1062,12 @@ function removeBird(id, caught, allowGrace = false) {
   const shouldRemember = allowGrace && !caught && state.running;
   state.active.delete(id);
 
-  showTakeoff(entry.el, BIRDS.find(bird => bird.id === entry.species));
+  showTakeoff(entry.el, BIRDS_BY_ID.get(entry.species));
   entry.el.classList.add(caught ? 'caught' : 'leaving');
-  const removalTimeoutId = setTimeout(() => entry.el.remove(), 450);
+  const removalTimeoutId = setTimeout(
+    () => entry.el.remove(),
+    caught ? CAUGHT_DURATION_MS : TAKEOFF_DURATION_MS,
+  );
   if (shouldRemember) rememberRecentlyExpiredBird(entry, removalTimeoutId);
 }
 
@@ -1139,7 +1144,7 @@ function onGuess(speciesId, btnEl) {
       clearTimeout(match.removalTimeoutId);
       match.el.classList.remove('leaving');
       match.el.classList.add('caught');
-      setTimeout(() => match.el.remove(), 450);
+      setTimeout(() => match.el.remove(), CAUGHT_DURATION_MS);
     }
   } else {
     state.misses++;
@@ -1261,7 +1266,7 @@ function renderFieldLog() {
 
   const items = [];
   if (mostSpotted && maxHits > 0) {
-    const bird = BIRDS.find(b => b.id === mostSpotted);
+    const bird = BIRDS_BY_ID.get(mostSpotted);
     if (bird) {
       items.push(`
         <div class="field-log-item">
@@ -1273,7 +1278,7 @@ function renderFieldLog() {
   }
 
   if (trickySpecies && maxMisses > 0) {
-    const bird = BIRDS.find(b => b.id === trickySpecies);
+    const bird = BIRDS_BY_ID.get(trickySpecies);
     if (bird) {
       items.push(`
         <div class="field-log-item">
@@ -1810,7 +1815,7 @@ function presentTrainingStep() {
 }
 
 function spawnTrainingBird(speciesId) {
-  const species = BIRDS.find(b => b.id === speciesId);
+  const species = BIRDS_BY_ID.get(speciesId);
   if (!species) return;
   const layer = $('#training-bird-layer');
   stopBirdCall(trainingState.call);
@@ -1849,14 +1854,14 @@ function onTrainingGuess(speciesId, btnEl) {
     trainingState.call = null;
     if (trainingState.birdEl) {
       const dying = trainingState.birdEl;
-      showTakeoff(dying, BIRDS.find(bird => bird.id === speciesId));
+      showTakeoff(dying, BIRDS_BY_ID.get(speciesId));
       dying.classList.add('caught');
-      setTimeout(() => dying.remove(), 450);
+      setTimeout(() => dying.remove(), CAUGHT_DURATION_MS);
     }
     beep(880, 0.07);
     vibrate([30, 20, 30]);
     trainingState.step++;
-    setTimeout(presentTrainingStep, 700);
+    setTimeout(presentTrainingStep, CAUGHT_DURATION_MS + 140);
   } else {
     flashBtn(btnEl, 'flash-wrong');
     beep(180, 0.12);

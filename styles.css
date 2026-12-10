@@ -880,24 +880,59 @@ button { font-family: inherit; cursor: pointer; border: none; }
   animation: birdIn .35s ease both;
   will-change: transform, opacity;
 }
-.bird.leaving { animation: birdOut .35s ease both; }
-.bird.caught  { animation: birdCaught .45s ease both; }
+.bird.taking-off {
+  --takeoff-x: 165px;
+  --takeoff-tilt: -10deg;
+}
+.bird.taking-off.fly-left {
+  --takeoff-x: -165px;
+  --takeoff-tilt: 10deg;
+}
+.bird.leaving { animation: birdOut 700ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.bird.caught  { animation: birdCaught 760ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .bird img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.bird.flip img { transform: scaleX(-1); }
+.bird:not(.taking-off).flip img { transform: scaleX(-1); }
+.bird-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bird.taking-off.fly-left .bird-sprite { transform: scaleX(-1); }
+.bird.taking-off .bird-sprite-sheet {
+  display: block;
+  width: calc(var(--sprite-frames, 6) * 100%);
+  height: 100%;
+  max-width: none;
+  object-fit: fill;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bird.taking-off .bird-sprite-sheet {
+    animation: birdFlap var(--flap-duration, 340ms) steps(var(--sprite-frames, 6)) infinite;
+  }
+}
 
+@keyframes birdFlap {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-100%); }
+}
 @keyframes birdIn {
   from { opacity: 0; transform: scale(0.6) translateY(-8px); }
   to   { opacity: 1; transform: scale(1)   translateY(0); }
 }
 @keyframes birdOut {
-  0% { opacity: 1; transform: translate(0, 0) scale(1); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translate(var(--takeoff-x, 65px), -70px) scale(0.9); }
+  0%   { opacity: 1; transform: translate(0, 0) scale(1.18) rotate(0deg); }
+  25%  { opacity: 1; transform: translate(calc(var(--takeoff-x, 165px) * 0.28), -34px) scale(1.22) rotate(var(--takeoff-tilt, -10deg)); }
+  65%  { opacity: 1; transform: translate(calc(var(--takeoff-x, 165px) * 0.72), -88px) scale(1.04) rotate(var(--takeoff-tilt, -10deg)); }
+  100% { opacity: 0; transform: translate(var(--takeoff-x, 165px), -125px) scale(0.8); }
 }
 @keyframes birdCaught {
-  0%   { opacity: 1; transform: scale(1); }
-  30%  { opacity: 1; transform: translate(0, -12px) scale(1.1); }
-  100% { opacity: 0; transform: translate(var(--takeoff-x, 65px), -90px) scale(0.85); }
+  0%   { opacity: 1; transform: translate(0, 0) scale(1.18) rotate(0deg); }
+  25%  { opacity: 1; transform: translate(calc(var(--takeoff-x, 165px) * 0.25), -44px) scale(1.28) rotate(var(--takeoff-tilt, -10deg)); }
+  65%  { opacity: 1; transform: translate(calc(var(--takeoff-x, 165px) * 0.7), -110px) scale(1.06) rotate(var(--takeoff-tilt, -10deg)); }
+  100% { opacity: 0; transform: translate(var(--takeoff-x, 165px), -155px) scale(0.8); }
 }
 
 /* Floating score popups */
@@ -1927,7 +1962,6 @@ body.daylight-mode .training-msg {
   .field-guide-scrapbook { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.bird.taking-off.flip { --takeoff-x: -65px; }
 @media (prefers-reduced-motion: reduce) {
   .bird.leaving, .bird.caught { animation: birdFade .35s ease both; }
 }
