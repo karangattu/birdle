@@ -1,5 +1,5 @@
 // Birdle service worker — split precache (core + background media)
-const CACHE = 'birdle-v22';
+const CACHE = 'birdle-v23';
 
 const CORE_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   './js/audio-utils.js',
   './js/birds.js',
   './js/bird-motion.js',
+  './js/countdown-utils.js',
   './js/field-guide.js',
   './js/fullscreen-utils.js',
   './js/game.js',

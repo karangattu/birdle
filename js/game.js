@@ -43,6 +43,12 @@ import {
 import { getHitPoints, clampScore } from './scoring-utils.js';
 import { getRankProgress } from './rank-utils.js';
 import {
+  getCountdownTickTone,
+  getCountdownUrgency,
+  shouldTriggerTimeUpTone,
+  shouldTriggerUrgentTick,
+} from './countdown-utils.js';
+import {
   pickSpawnSpecies,
   getSpawnDelayMs,
   getBirdLifeMs,
@@ -133,6 +139,9 @@ const buttonsEl  = $('#bird-buttons');
 const scoreEl    = $('#score');
 const comboEl    = $('#combo');
 const timeEl     = $('#time');
+const timeHudItem = timeEl?.closest('.hud-item');
+const finalCountdownEl = $('#final-countdown');
+const finalCountdownNumEl = $('#final-countdown-num');
 const introEls = {
   overlay: $('#intro-overlay'),
   video: $('#intro-video'),
@@ -1330,15 +1339,66 @@ function updateHUD() {
   timeEl.textContent  = state.timeLeft;
 }
 
-// ---------- Tick ----------
+function resetFinalCountdown() {
+  screens.game?.classList.remove('time-urgent', 'time-critical');
+  timeHudItem?.classList.remove('time-urgent', 'time-critical');
+  if (finalCountdownEl) {
+    finalCountdownEl.classList.remove('time-urgent', 'time-critical');
+    finalCountdownEl.classList.add('hidden');
+  }
+  finalCountdownNumEl?.classList.remove('is-ticking');
+}
+
+function updateFinalCountdown(prevTimeLeft, nextTimeLeft, { playSound = true } = {}) {
+  const urgency = state.running ? getCountdownUrgency(nextTimeLeft) : 'none';
+  const isUrgent = urgency === 'urgent';
+  const isCritical = urgency === 'critical';
+
+  for (const target of [screens.game, timeHudItem, finalCountdownEl]) {
+    target?.classList.toggle('time-urgent', isUrgent);
+    target?.classList.toggle('time-critical', isCritical);
+  }
+
+  if (urgency === 'none') {
+    finalCountdownEl?.classList.add('hidden');
+    finalCountdownNumEl?.classList.remove('is-ticking');
+    if (playSound && state.running && shouldTriggerTimeUpTone(prevTimeLeft, nextTimeLeft)) {
+      const tone = getCountdownTickTone(0);
+      if (tone) beep(tone.freq, tone.dur, tone);
+      vibrate([60, 40, 100]);
+    }
+    return;
+  }
+
+  finalCountdownEl?.classList.remove('hidden');
+  if (finalCountdownNumEl) {
+    finalCountdownNumEl.textContent = String(nextTimeLeft);
+  }
+
+  if (shouldTriggerUrgentTick(prevTimeLeft, nextTimeLeft)) {
+    if (finalCountdownNumEl) {
+      finalCountdownNumEl.classList.remove('is-ticking');
+      void finalCountdownNumEl.offsetWidth;
+      finalCountdownNumEl.classList.add('is-ticking');
+    }
+    if (playSound) {
+      const tone = getCountdownTickTone(nextTimeLeft);
+      if (tone) beep(tone.freq, tone.dur, tone);
+      vibrate(isCritical ? 35 : 18);
+    }
+  }
+}
+
 function startTicker() {
   clearInterval(state.tickTimer);
   state.tickTimer = setInterval(() => {
     if (!state.running) return;
+    const prevTimeLeft = state.timeLeft;
     state.timeLeft = Math.max(0, Math.ceil((state.endAt - performance.now()) / 1000));
     updateHUD();
+    updateFinalCountdown(prevTimeLeft, state.timeLeft);
     if (state.timeLeft <= 0) endGame();
-  }, 200);
+  }, 100);
 }
 
 // ---------- Lifecycle ----------
@@ -1364,6 +1424,7 @@ function startGame(level) {
   state.active.clear();
   state.recentlyExpired = [];
   resetLeaderboardRoundState();
+  resetFinalCountdown();
 
   updateHUD();
   showScreen('game');
@@ -1430,6 +1491,7 @@ function endGame() {
   state.running = false;
   clearTimeout(state.spawnTimer);
   clearInterval(state.tickTimer);
+  resetFinalCountdown();
 
   // Clear remaining birds
   state.recentlyExpired = [];
@@ -1466,6 +1528,7 @@ function quitToHome() {
   cancelCountdown();
   clearTimeout(state.spawnTimer);
   clearInterval(state.tickTimer);
+  resetFinalCountdown();
   stopAllBirdCalls();
   birdLayer.innerHTML = '';
   popupLayer.innerHTML = '';
@@ -1541,6 +1604,7 @@ function resumeGame() {
   scheduleNextSpawn();
   startTicker();
   updateHUD();
+  updateFinalCountdown(state.timeLeft, state.timeLeft, { playSound: false });
 }
 
 // ---------- Tiny sound (Web Audio) ----------
@@ -1583,26 +1647,26 @@ async function resumeAudioContextForGame({ reportBlocked = true } = {}) {
   return false;
 }
 
-function playTone(ctx, freq, dur) {
+function playTone(ctx, freq, dur, type = 'sine', volume = BEEP_VOLUME) {
   const o = ctx.createOscillator();
   const g = ctx.createGain();
-  o.type = 'sine';
+  o.type = type;
   o.frequency.value = freq;
-  g.gain.value = BEEP_VOLUME;
+  g.gain.value = volume;
   o.connect(g).connect(ctx.destination);
   o.start();
   g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
   o.stop(ctx.currentTime + dur + 0.02);
 }
 
-function beep(freq, dur) {
+function beep(freq, dur, { type = 'sine', volume = BEEP_VOLUME } = {}) {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
 
     if (ctx.state === 'suspended') {
       void resumeAudioContextForGame().then((ready) => {
-        if (ready) playTone(ctx, freq, dur);
+        if (ready) playTone(ctx, freq, dur, type, volume);
       });
       return;
     }
@@ -1612,7 +1676,7 @@ function beep(freq, dur) {
       return;
     }
 
-    playTone(ctx, freq, dur);
+    playTone(ctx, freq, dur, type, volume);
   } catch (_) {
     reportAudioStatus(AUDIO_STATUS.UNSUPPORTED);
   }
