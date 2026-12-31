@@ -1,5 +1,5 @@
 // Birdle service worker — split precache (core + background media)
-const CACHE = 'birdle-v25';
+const CACHE = 'birdle-v26';
 
 const CORE_ASSETS = [
   './',
@@ -21,6 +21,8 @@ const CORE_ASSETS = [
   './js/wake-lock-utils.js',
   './manifest.webmanifest',
   './assets/birdle_logo.png',
+  './assets/birder_regular.webp',
+  './assets/birder_expert.webp',
   './assets/sfbbo_logo.png',
   './assets/apple-touch-icon.png',
   './assets/pwa-icon-192.png',
