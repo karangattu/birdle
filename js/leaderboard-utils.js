@@ -3,6 +3,7 @@ export const MAX_LEADERBOARD_NAME_LENGTH = 24;
 export const PENDING_SCORES_KEY = 'birdle_pending_scores';
 export const LEADERBOARD_CACHE_KEY = 'birdle_leaderboard_cache';
 export const MAX_PENDING_SCORES = 20;
+export const LEADERBOARD_TIMEOUT_MS = 10000;
 
 export function normalizeLeaderboardName(value) {
   return String(value || '').trim().replace(/\s+/g, ' ');
@@ -163,6 +164,21 @@ export function writeCachedLeaderboard(storage, entries) {
   ).slice(0, LEADERBOARD_LIMIT * 2);
   safeStorageWrite(storage, LEADERBOARD_CACHE_KEY, JSON.stringify(snapshot));
   return snapshot;
+}
+
+export function withTimeout(promise, ms = LEADERBOARD_TIMEOUT_MS, onTimeout) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      const error = new Error('Global leaderboard request timed out');
+      error.name = 'TimeoutError';
+      reject(error);
+    }, ms);
+    Promise.resolve(promise).then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
 }
 
 export function getCombinedLeaderboardEntries(entries, pending) {

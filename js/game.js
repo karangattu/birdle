@@ -19,6 +19,8 @@ import {
   sortLeaderboardEntries,
   validateLeaderboardName,
   writeCachedLeaderboard,
+  withTimeout,
+  LEADERBOARD_TIMEOUT_MS,
 } from './leaderboard-utils.js';
 import {
   getIntroTimeoutMs,
@@ -785,16 +787,25 @@ async function loadGlobalLeaderboard(force = false) {
 
   if (leaderboardState.fetchPromise && !force) return leaderboardState.fetchPromise;
 
+  if (leaderboardState.entries.length === 0) {
+    leaderboardState.entries = readCachedLeaderboard(getLeaderboardStorage());
+  }
   leaderboardState.phase = 'loading';
   leaderboardState.errorMessage = '';
   renderLeaderboardLists();
   syncLeaderboardSubmitCard();
 
-  leaderboardState.fetchPromise = supabaseClient
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const query = supabaseClient
     .from(LEADERBOARD_TABLE)
     .select('id, player_name, score, difficulty, created_at')
     .order('score', { ascending: false })
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: true });
+  const request = controller && typeof query.abortSignal === 'function'
+    ? query.abortSignal(controller.signal)
+    : query;
+
+  leaderboardState.fetchPromise = withTimeout(Promise.resolve(request), LEADERBOARD_TIMEOUT_MS, () => controller?.abort())
     .then(({ data, error }) => {
       if (error) throw error;
       leaderboardState.entries = sortLeaderboardEntries(data || []);
@@ -1966,7 +1977,7 @@ function init() {
   refreshBestPreview();
   syncInstallPrompt();
   refreshPendingEntries();
-  if (leaderboardState.pendingEntries.length > 0 && leaderboardState.entries.length === 0) {
+  if (leaderboardState.entries.length === 0) {
     leaderboardState.entries = readCachedLeaderboard(getLeaderboardStorage());
   }
   renderLeaderboardLists();

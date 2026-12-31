@@ -1,5 +1,5 @@
 // Birdle service worker — split precache (core + background media)
-const CACHE = 'birdle-v24';
+const CACHE = 'birdle-v25';
 
 const CORE_ASSETS = [
   './',

@@ -14,6 +14,7 @@ import {
   removePendingScore,
   clearPendingScores,
   writeCachedLeaderboard,
+  withTimeout,
 } from '../js/leaderboard-utils.js';
 
 function memoryStorage(seed = {}) {
@@ -92,6 +93,20 @@ test('combined entries merge offline and global scores in rank order', () => {
   );
   assert.equal(combined[0].player_name, 'Offline');
   assert.equal(combined[1].player_name, 'Global');
+});
+
+test('withTimeout resolves fast responses and clears its timer', async () => {
+  const result = await withTimeout(Promise.resolve({ data: [1] }), 50);
+  assert.deepEqual(result, { data: [1] });
+});
+
+test('withTimeout rejects stalled requests and triggers abort callback', async () => {
+  let aborted = false;
+  await assert.rejects(
+    withTimeout(new Promise(() => {}), 20, () => { aborted = true; }),
+    (error) => error.name === 'TimeoutError',
+  );
+  assert.equal(aborted, true);
 });
 
 test('network failures are detected as offline errors', () => {
