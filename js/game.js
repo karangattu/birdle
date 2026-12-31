@@ -32,13 +32,11 @@ import {
 } from './pwa-install-utils.js';
 import { requestAppFullscreen } from './fullscreen-utils.js';
 import { requestWakeLock, releaseWakeLock } from './wake-lock-utils.js';
-import { shouldUseSunlightMode } from './sunlight-utils.js';
 import {
   AUDIO_STATUS,
   audioStatusMessage,
   getMediaAudioStatus,
   getBirdCallVolume,
-  isVoiceBoostEnabled,
 } from './audio-utils.js';
 import { getHitPoints, clampScore } from './scoring-utils.js';
 import { getRankProgress } from './rank-utils.js';
@@ -231,9 +229,6 @@ const installPromptState = {
 };
 
 let nextBirdId = 1;
-let isDaylightModeActive = false;
-let voiceBoostManual = false;
-try { voiceBoostManual = isVoiceBoostEnabled(); } catch (_) {}
 
 // ---------- Screen control ----------
 function showScreen(name) {
@@ -853,22 +848,6 @@ function openLeaderboardForm() {
   leaderboardState.skippedThisGame = false;
   syncLeaderboardSubmitCard();
   setSubmitFeedback('');
-  const voiceBoostBtn = $('#btn-toggle-voice-boost');
-  if (voiceBoostBtn) {
-    const setVoiceBoost = (enabled) => {
-      voiceBoostManual = Boolean(enabled);
-      voiceBoostBtn.textContent = enabled ? '🔊 Voice Boost: On' : '🔊 Voice Boost';
-      try {
-        localStorage.setItem('birdle_voice_boost', String(enabled));
-      } catch (_) {}
-      updateBirdCallVolumes();
-    };
-    voiceBoostBtn.addEventListener('click', () => {
-      setVoiceBoost(!voiceBoostManual);
-    });
-    setVoiceBoost(voiceBoostManual);
-  }
-
   if (leaderboardEls.submitName) {
     leaderboardEls.submitName.focus();
     leaderboardEls.submitName.select();
@@ -1699,7 +1678,7 @@ function configureBirdCallAudio(audio) {
 
   try {
     audio.muted = false;
-    audio.volume = getBirdCallVolume({ boosted: voiceBoostManual || isDaylightModeActive });
+    audio.volume = getBirdCallVolume();
   } catch (_) {
     reportAudioStatus(AUDIO_STATUS.UNSUPPORTED);
     return;
@@ -1711,8 +1690,7 @@ function configureBirdCallAudio(audio) {
 }
 
 function updateBirdCallVolumes() {
-  const boosted = voiceBoostManual || isDaylightModeActive;
-  const volume = getBirdCallVolume({ boosted });
+  const volume = getBirdCallVolume();
   for (const audio of birdCallPreloads.values()) {
     try { audio.volume = volume; } catch (_) {}
   }
@@ -1788,8 +1766,6 @@ function stopAllBirdCalls() {
 }
 
 // ---------- High-score / settings persistence ----------
-const BEST_KEYS = ['birdle_best_regular', 'birdle_best_expert'];
-
 function refreshBestPreview() {
   const el = $('#start-bests');
   if (!el) return;
@@ -1799,23 +1775,6 @@ function refreshBestPreview() {
     e = parseInt(localStorage.getItem('birdle_best_expert')  || '0', 10);
   } catch (_) { /* ignore */ }
   el.textContent = (r || e) ? `Best — Regular: ${r}  ·  Expert: ${e}` : '';
-}
-
-let _feedbackTimer = 0;
-function flashStartFeedback(msg) {
-  const el = $('#start-feedback');
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(_feedbackTimer);
-  _feedbackTimer = setTimeout(() => el.classList.remove('show'), 2200);
-}
-
-function resetBestScores() {
-  if (!confirm('Clear your best scores for both Regular and Expert? This cannot be undone.')) return;
-  try { BEST_KEYS.forEach(k => localStorage.removeItem(k)); } catch (_) { /* ignore */ }
-  refreshBestPreview();
-  flashStartFeedback('Best scores cleared.');
 }
 
 
@@ -1964,77 +1923,6 @@ function init() {
   resetLeaderboardRoundState();
   initIntro();
 
-  const daylightBtn = $('#btn-toggle-daylight');
-  if (daylightBtn) {
-    const matchMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia.bind(window)
-      : null;
-    let manualPreference = null;
-    try {
-      const stored = localStorage.getItem('birdle_daylight_mode');
-      if (stored === 'true') manualPreference = 'light';
-      else if (stored === 'false') manualPreference = 'dark';
-    } catch (_) {}
-
-    const setDaylightMode = (enabled) => {
-      isDaylightModeActive = Boolean(enabled);
-      if (enabled) {
-        document.body.classList.add('daylight-mode', 'sunlight-mode');
-        daylightBtn.textContent = '☾ Dark Mode';
-      } else {
-        document.body.classList.remove('daylight-mode', 'sunlight-mode');
-        daylightBtn.textContent = '☀ Broad Daylight Mode';
-      }
-      updateBirdCallVolumes();
-    };
-
-    let isDaylightMode = shouldUseSunlightMode({
-      matchMedia,
-      manualPreference,
-    });
-    setDaylightMode(isDaylightMode);
-
-    daylightBtn.addEventListener('click', () => {
-      manualPreference = isDaylightMode ? 'dark' : 'light';
-      isDaylightMode = !isDaylightMode;
-      setDaylightMode(isDaylightMode);
-      try {
-        localStorage.setItem('birdle_daylight_mode', String(isDaylightMode));
-      } catch (_) {}
-    });
-
-    if (manualPreference === null && matchMedia) {
-      const updateAutomatically = () => {
-        if (manualPreference !== null) return;
-        const auto = shouldUseSunlightMode({ matchMedia });
-        if (auto !== isDaylightMode) {
-          isDaylightMode = auto;
-          setDaylightMode(isDaylightMode);
-        }
-      };
-      const washed = matchMedia('(light-level: washed)');
-      const contrast = matchMedia('(prefers-contrast: more)');
-      washed?.addEventListener?.('change', updateAutomatically);
-      contrast?.addEventListener?.('change', updateAutomatically);
-    }
-
-    // Calibrate once on load using the Ambient Light Sensor when available.
-    if (manualPreference === null && typeof window !== 'undefined' && 'AmbientLightSensor' in window) {
-      try {
-        const sensor = new window.AmbientLightSensor();
-        sensor.addEventListener('reading', () => {
-          if (manualPreference !== null) return;
-          const auto = shouldUseSunlightMode({ matchMedia, ambientLight: sensor.illuminance });
-          if (auto !== isDaylightMode) {
-            isDaylightMode = auto;
-            setDaylightMode(isDaylightMode);
-          }
-        });
-        sensor.start();
-      } catch (_) { /* sensor is best-effort */ }
-    }
-  }
-
   if (leaderboardEls.submitName) {
     leaderboardEls.submitName.maxLength = MAX_LEADERBOARD_NAME_LENGTH;
     leaderboardEls.submitName.addEventListener('input', () => {
@@ -2059,7 +1947,6 @@ function init() {
   $('#btn-howto-back').addEventListener('click', () => showScreen('difficulty'));
 
   $('#btn-training-skip').addEventListener('click', skipTraining);
-  $('#btn-reset-scores').addEventListener('click', resetBestScores);
   pauseEls.resume?.addEventListener('click', resumeGame);
   pauseEls.quit?.addEventListener('click', quitToHome);
   document.addEventListener('visibilitychange', () => {
